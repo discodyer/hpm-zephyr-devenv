@@ -1,0 +1,5 @@
+# GitHub supports SSH over port 443 when outbound port 22 is blocked.
+Host github.com
+	HostName ssh.github.com
+	User git
+	Port 443

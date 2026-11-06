@@ -1,0 +1,56 @@
+{
+  "name": "HPM5361 Zephyr Development Environment",
+  "build": {
+    "dockerfile": "Dockerfile",
+    "context": ".."
+  },
+  "runArgs": [
+    "--network=host",
+    "--device-cgroup-rule=c 189:* rmw",
+    "--device-cgroup-rule=c 188:* rmw",
+    "--volume=/dev/bus/usb:/dev/bus/usb",
+    "--volume=/run/udev:/run/udev:ro",
+    "--group-add=plugdev",
+    "--group-add=dialout"
+  ],
+  "remoteUser": "user",
+  "containerUser": "user",
+  "updateRemoteUserUID": true,
+  "workspaceMount": "source=${localWorkspaceFolder},target=/workdir,type=bind,consistency=cached",
+  "workspaceFolder": "/workdir/zephyr-workspace",
+  "initializeCommand": "mkdir -p '${localWorkspaceFolder}/zephyr-workspace'",
+  "postCreateCommand": "bash /workdir/scripts/setup-workspace.sh /workdir",
+  "postStartCommand": "sudo -n /usr/local/bin/ttyhpm-hotplug start",
+  "remoteEnv": {
+    "HPM_SDK_BASE": "/workdir/zephyr-workspace/modules/hal/hpm_sdk",
+    "OPENOCD_SCRIPTS": "/workdir/zephyr-workspace/.tools/openocd-hpm/share/openocd/scripts",
+    "ZEPHYR_TOOLCHAIN_VARIANT": "zephyr"
+  },
+  "containerEnv": {
+    "GDB_SERVER_HOST": "127.0.0.1",
+    "GDB_SERVER_PORT": "3333"
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "EditorConfig.EditorConfig",
+        "KyleMicallefBonnici.dts-lsp",
+        "mhutchie.git-graph",
+        "ms-python.debugpy",
+        "ms-python.python",
+        "ms-vscode.cmake-tools",
+        "ms-vscode.cpptools",
+        "ms-vscode.hexeditor",
+        "ms-vscode.vscode-serial-monitor",
+        "mylonics.zephyr-ide",
+        "trond-snekvik.gnu-mapfiles",
+        "trond-snekvik.simple-rst"
+      ],
+      "settings": {
+        "cmake.configureOnOpen": false,
+        "remote.autoForwardPorts": false,
+        "terminal.integrated.defaultProfile.linux": "bash"
+      }
+    }
+  }
+}

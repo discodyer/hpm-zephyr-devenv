@@ -1,0 +1,143 @@
+#!/usr/bin/env bash
+# Copyright (c) 2026 The HPM Zephyr Module Contributors
+# Copyright (c) 2026 Cody Gu <gujiaqi@iscas.ac.cn>
+# SPDX-License-Identifier: Apache-2.0
+
+set -euo pipefail
+
+# Expose FTDI Dual RS232-HS interface 1 (the HPM UART) as /dev/ttyHPM.
+# The device is discovered through sysfs so the container can start before the
+# USB adapter is connected and follows it across disconnect/reconnect events.
+
+TARGET_NAME="${TTYHPM_TARGET_NAME:-ttyHPM}"
+TARGET_DEVICE="${TTYHPM_TARGET_DEVICE:-/dev/${TARGET_NAME}}"
+TTY_CLASS_DIR="${TTYHPM_SYSFS_DIR:-/sys/class/tty}"
+LOG_FILE="${TTYHPM_LOG_FILE:-/tmp/ttyhpm-hotplug.log}"
+POLL_INTERVAL="${TTYHPM_POLL_INTERVAL:-1}"
+LOCK_FILE="${TTYHPM_LOCK_FILE:-/run/ttyhpm-hotplug.lock}"
+
+log() {
+    printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*"
+}
+
+remove_target() {
+    if [[ -e "${TARGET_DEVICE}" || -L "${TARGET_DEVICE}" ]]; then
+        rm -f -- "${TARGET_DEVICE}"
+        log "Removed ${TARGET_DEVICE}"
+    fi
+}
+
+find_hpm_uart() {
+    local tty sys_dev interface_dir usb_dir interface_name interface_number
+    local id_vendor id_product product
+
+    for tty in "${TTY_CLASS_DIR}"/ttyUSB*; do
+        [[ -e "${tty}" ]] || continue
+
+        sys_dev="$(readlink -f "${tty}/device" 2>/dev/null || true)"
+        [[ -n "${sys_dev}" ]] || continue
+
+        interface_dir="${sys_dev}"
+        while [[ "${interface_dir##*/}" != *:* && "${interface_dir}" != "/" ]]; do
+            interface_dir="$(dirname "${interface_dir}")"
+        done
+        usb_dir="$(dirname "${interface_dir}")"
+        interface_name="${interface_dir##*/}"
+        interface_number="${interface_name##*:}"
+        interface_number="${interface_number%%.*}"
+
+        [[ "${interface_number}" == "1" ]] || continue
+        [[ -r "${usb_dir}/idVendor" && -r "${usb_dir}/idProduct" ]] || continue
+
+        read -r id_vendor < "${usb_dir}/idVendor"
+        read -r id_product < "${usb_dir}/idProduct"
+        [[ "${id_vendor}" == "0403" && "${id_product}" == "6010" ]] || continue
+
+        if [[ -r "${usb_dir}/product" ]]; then
+            read -r product < "${usb_dir}/product"
+            [[ "${product}" == "Dual RS232-HS" ]] || continue
+        fi
+
+        printf '%s\n' "${tty##*/}"
+        return 0
+    done
+
+    return 1
+}
+
+publish_target() {
+    local tty="$1"
+    local dev major minor
+
+    dev="$(cat "${TTY_CLASS_DIR}/${tty}/dev")"
+    [[ -n "${dev}" ]] || return 1
+    major="${dev%%:*}"
+    minor="${dev##*:}"
+
+    if [[ -e "${TARGET_DEVICE}" || -L "${TARGET_DEVICE}" ]] && \
+       [[ "$(stat -c '%t:%T' -- "${TARGET_DEVICE}" 2>/dev/null || true)" == \
+          "$(printf '%x:%x' "${major}" "${minor}")" ]]; then
+        return 0
+    fi
+
+    remove_target
+    if ! mknod "${TARGET_DEVICE}" c "${major}" "${minor}"; then
+        log "Failed to create ${TARGET_DEVICE} for ${tty} (${dev})"
+        return 1
+    fi
+    chown root:plugdev "${TARGET_DEVICE}" 2>/dev/null || \
+        chown root:dialout "${TARGET_DEVICE}"
+    chmod 0660 "${TARGET_DEVICE}"
+    log "Mapped ${tty} (${dev}) to ${TARGET_DEVICE}"
+}
+
+watch_devices() {
+    local tty=""
+
+    if [[ "${EUID}" -ne 0 ]]; then
+        log "Must run as root to create ${TARGET_DEVICE}"
+        exit 1
+    fi
+
+    trap remove_target EXIT
+    trap 'exit 0' INT TERM
+
+    while true; do
+        if tty="$(find_hpm_uart)"; then
+            publish_target "${tty}" || true
+        else
+            remove_target
+        fi
+        sleep "${POLL_INTERVAL}"
+    done
+}
+
+start_watcher() {
+    if [[ "${EUID}" -ne 0 ]]; then
+        exec sudo -n "$0" start
+    fi
+
+    # The inherited lock prevents duplicate watchers when postStartCommand runs
+    # again after a container restart.
+    exec 9>"${LOCK_FILE}"
+    if ! flock -n 9; then
+        log "Watcher is already running"
+        exit 0
+    fi
+
+    nohup "$0" watch >>"${LOG_FILE}" 2>&1 </dev/null &
+    log "Started watcher (PID $!)"
+}
+
+case "${1:-watch}" in
+    start)
+        start_watcher
+        ;;
+    watch)
+        watch_devices
+        ;;
+    *)
+        echo "Usage: $0 [start|watch]" >&2
+        exit 2
+        ;;
+esac

@@ -1,0 +1,13 @@
+.git
+.gitignore
+zephyr-workspace
+
+.codex
+.magpie
+.cc-switch
+.vscode
+
+**/__pycache__
+**/build
+**/build-*
+**/*.log
