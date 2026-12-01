@@ -108,7 +108,7 @@ fi
 log "Workspace is ready"
 if [[ -d "${ZEPHYR_WORKSPACE}/zephyr/.git" ]]; then
     west list -f '{name}: {revision} ({path})' \
-        manifest zephyr hpm_sdk hpm-zephyr openocd-zephyr
+        manifest zephyr hal_hpmicro hpm-zephyr openocd-zephyr
 else
     log "Project revisions are available after a successful west update"
 fi

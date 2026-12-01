@@ -22,7 +22,7 @@
   "postCreateCommand": "bash /workdir/scripts/setup-workspace.sh /workdir",
   "postStartCommand": "sudo -n /usr/local/bin/ttyhpm-hotplug start",
   "remoteEnv": {
-    "HPM_SDK_BASE": "/workdir/zephyr-workspace/modules/hal/hpm_sdk",
+    "HPM_SDK_BASE": "/workdir/zephyr-workspace/modules/hal/hpmicro/hpm_sdk",
     "OPENOCD_SCRIPTS": "/workdir/zephyr-workspace/.tools/openocd-hpm/share/openocd/scripts",
     "ZEPHYR_TOOLCHAIN_VARIANT": "zephyr"
   },
