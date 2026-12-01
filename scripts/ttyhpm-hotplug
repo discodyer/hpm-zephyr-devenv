@@ -44,7 +44,7 @@ find_hpm_uart() {
         usb_dir="$(dirname "${interface_dir}")"
         interface_name="${interface_dir##*/}"
         interface_number="${interface_name##*:}"
-        interface_number="${interface_number%%.*}"
+        interface_number="${interface_number##*.}"
 
         [[ "${interface_number}" == "1" ]] || continue
         [[ -r "${usb_dir}/idVendor" && -r "${usb_dir}/idProduct" ]] || continue
